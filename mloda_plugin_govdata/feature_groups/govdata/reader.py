@@ -11,6 +11,7 @@ from __future__ import annotations
 import difflib
 from abc import abstractmethod
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Generic, TypeVar, cast
 
@@ -56,6 +57,25 @@ def _unknown_features_message(missing: list[str], available: list[str], locator:
 def is_scalar(value: Any) -> bool:
     """Match guard for single-valued options: mloda would otherwise validate a collection element-wise."""
     return not isinstance(value, (list, tuple, set, frozenset))
+
+
+@dataclass(frozen=True)
+class _LayoutAccess:
+    """A matched locator with the reader options the feature set, for ``describe_columns`` (mloda passes the match
+    only); a load reads ``features.options``."""
+
+    locator: Any
+    options: Options = field(compare=False)
+
+    def describe(self) -> str:
+        return str(self.locator.describe())
+
+
+def _unwrap(access: Any) -> tuple[Any, Options | None]:
+    """The locator and its options; any other access (Destatis's credential binding) passes through."""
+    if isinstance(access, _LayoutAccess):
+        return access.locator, access.options
+    return access, None
 
 
 class BaseGovDataReader(GovDataFeature, Generic[LocatorT]):
@@ -108,13 +128,24 @@ class BaseGovDataReader(GovDataFeature, Generic[LocatorT]):
             record_match_rejection(cls.__name__, f"'{feature_name}' {reason}")
             return []
         locator = None if key is None else cls._source_locator(options.get(key), feature_name, options)
+        if locator is None:
+            return []
         # The full selection is the source, so different years or query windows stay different sources.
-        return [] if locator is None else [SourceMatch(source=repr(locator), access=locator)]
+        return [SourceMatch(source=repr(locator), access=cls._access(locator, options))]
+
+    @classmethod
+    def _access(cls, locator: LocatorT, options: Options) -> LocatorT | _LayoutAccess:
+        """The locator, wrapped with the reader options the feature sets.
+
+        A reader without options (Destatis) gets the bare locator, which its own ``find_sources`` binds further.
+        """
+        layout = {key: options.get(key) for key in cls.PROPERTY_MAPPING or {} if key in options}
+        return _LayoutAccess(locator, Options(layout)) if layout else locator
 
     @classmethod
     def load_neutral(cls, match: SourceMatch, features: FeatureSet) -> Any:
         requested = list(features.get_all_names())  # sorted: deterministic column order
-        locator = match.access
+        locator, _ = _unwrap(match.access)
         table = cls._read_table(locator, features.options)
         available = set(table.column_names)
         missing = [name for name in requested if name not in available]
@@ -156,8 +187,8 @@ class BaseGovDataReader(GovDataFeature, Generic[LocatorT]):
 
     @classmethod
     def describe_columns(cls, match: SourceMatch) -> dict[str, DataType | None]:
-        """``peek`` as mloda's column discovery (lineage extenders call it), with the reader's default options."""
-        table = cls._read_table(match.access)
+        """``peek`` as mloda's column discovery (lineage extenders call it), with the options the feature set."""
+        table = cls._read_table(*_unwrap(match.access))
         return {field.name: DataType.from_arrow_type_safe(field.type) for field in table.schema}
 
     @classmethod
