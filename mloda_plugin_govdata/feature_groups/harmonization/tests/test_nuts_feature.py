@@ -82,7 +82,6 @@ def test_the_child_is_the_key_column_with_the_locator_forwarded() -> None:
     assert str(child.name) == KEY
     assert child.forward_group is None
     assert child.forward_group_exclude == frozenset({"nuts_version", "nuts_on_unmatched", "in_features"})
-    assert child.forward_group is None
     assert not child.inherit_context_keys
 
 
