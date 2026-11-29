@@ -61,8 +61,7 @@ def is_scalar(value: Any) -> bool:
 
 @dataclass(frozen=True)
 class _LayoutAccess:
-    """A matched locator with the reader options the feature set, for ``describe_columns`` (mloda passes the match
-    only); a load reads ``features.options``."""
+    """A matched locator plus the feature's reader options for ``describe_columns``; a load reads ``features.options``."""
 
     locator: Any
     options: Options = field(compare=False)
@@ -72,7 +71,7 @@ class _LayoutAccess:
 
 
 def _unwrap(access: Any) -> tuple[Any, Options | None]:
-    """The locator and its options; any other access (Destatis's credential binding) passes through."""
+    """The locator and its options; any other access passes through."""
     if isinstance(access, _LayoutAccess):
         return access.locator, access.options
     return access, None
@@ -135,10 +134,7 @@ class BaseGovDataReader(GovDataFeature, Generic[LocatorT]):
 
     @classmethod
     def _access(cls, locator: LocatorT, options: Options) -> LocatorT | _LayoutAccess:
-        """The locator, wrapped with the reader options the feature sets.
-
-        A reader without options (Destatis) gets the bare locator, which its own ``find_sources`` binds further.
-        """
+        """The locator, wrapped with the reader options the feature sets; bare when it sets none (Destatis binds it)."""
         layout = {key: options.get(key) for key in cls.PROPERTY_MAPPING or {} if key in options}
         return _LayoutAccess(locator, Options(layout)) if layout else locator
 
