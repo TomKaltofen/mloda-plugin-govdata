@@ -137,7 +137,7 @@ def _destatis_features(locator: dict[str, Any], *names: str) -> list[Feature]:
 
 
 KERG_SOURCE = SourceCompliance(
-    title="Bundestagswahl 2025: Endgültiges Ergebnis nach Wahlkreisen (kerg.csv)",
+    title="Bundestagswahl 2025: Amtliches Endergebnis (kerg.csv)",
     reference_dates=_on(BTW25_ELECTION_DATE),
     license=DL_DE_BY_2_0,
     attribution="(c) Die Bundeswahlleiterin, Wiesbaden 2025",

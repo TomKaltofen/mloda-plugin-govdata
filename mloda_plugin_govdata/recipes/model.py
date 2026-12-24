@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from .credential_scan import SHA256_HEX, reject_credentials
+from .credential_scan import SHA256_HEX, looks_secret, reject_credentials
 
 JoinName = Literal["inner", "left", "right", "outer", "append", "union"]
 
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$", re.ASCII)
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 
 
 class RecipeError(ValueError):
@@ -23,7 +24,7 @@ def error_summary(exc: ValidationError) -> str:
     """Locations and messages only: pydantic's default text echoes the input, which may be the rejected credential."""
     parts = []
     for error in exc.errors(include_url=False, include_context=False, include_input=False):
-        location = ".".join(str(part) for part in error["loc"])
+        location = ".".join("<hidden>" if looks_secret(str(part)) else str(part) for part in error["loc"])
         message = error["msg"].removeprefix("Value error, ")
         parts.append(f"{location}: {message}" if location else message)
     return "; ".join(parts)
@@ -67,7 +68,17 @@ class ReferenceDates(BaseModel):
 
     first: date
     last: date
-    pattern: str | None = Field(default=None, min_length=1)
+    pattern: str | None = Field(default=None, pattern=r"\S")
+
+    @field_validator("first", "last", mode="before")
+    @classmethod
+    def _iso_dates_only(cls, value: Any) -> Any:
+        # pydantic alone also takes timestamps and datetime strings.
+        if isinstance(value, str) and _ISO_DATE.fullmatch(value):
+            return value
+        if isinstance(value, date) and not isinstance(value, datetime):
+            return value
+        raise ValueError("must be a YYYY-MM-DD date")
 
     @model_validator(mode="after")
     def _range_is_ordered_and_described(self) -> ReferenceDates:
@@ -83,7 +94,7 @@ class SourceCompliance(BaseModel):
 
     model_config = _forbid_extra()
 
-    title: str = Field(min_length=1)
+    title: str = Field(pattern=r"\S")
     reference_dates: ReferenceDates
     license: str = Field(min_length=1)
     attribution: str = Field(min_length=1)

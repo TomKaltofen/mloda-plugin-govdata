@@ -128,11 +128,17 @@ def test_the_metadata_standard_fields_are_required() -> None:
         ("retrieved_at", "yesterday", "retrieved_at"),
         ("dataset_uri", "genesis.destatis.de/12411-0010", "URI with a scheme"),
         ("license", "", "at least 1 character"),
-        ("title", "", "at least 1 character"),
-        ("reference_dates", {"first": "31.12.2024", "last": "2024-12-31"}, "reference_dates.first: Input should be"),
+        ("title", " ", "sources.0.title: String should match pattern"),
+        ("reference_dates", {"first": "31.12.2024", "last": "2024-12-31"}, "first: must be a YYYY-MM-DD date"),
+        ("reference_dates", {"first": 1735603200, "last": "2024-12-31"}, "first: must be a YYYY-MM-DD date"),
+        ("reference_dates", {"first": "2024-12-31", "last": "2024-12-31T00:00:00"}, "last: must be a YYYY-MM-DD date"),
         ("reference_dates", {"first": "2024-12-31", "last": "2023-12-31", "pattern": "x"}, "last is before first"),
         ("reference_dates", {"first": "2023-12-31", "last": "2024-12-31"}, "a range needs a pattern"),
-        ("reference_dates", {"first": "2024-12-31", "last": "2024-12-31", "pattern": ""}, "at least 1 character"),
+        (
+            "reference_dates",
+            {"first": "2024-12-31", "last": "2024-12-31", "pattern": " "},
+            "pattern: String should match pattern",
+        ),
         ("reference_dates", {"first": "2024-12-31", "last": "2024-12-31", "day": "x"}, "day: Extra inputs are not"),
         ("credential_env", ["genesis_token"], r"env-var names only \(e.g. GENESIS_TOKEN\); entries \[0\] are not"),
         ("credential_env", ["GENESIS_TOKEN", "GENESIS TOKEN"], r"entries \[1\] are not"),
@@ -212,6 +218,9 @@ def test_a_token_shaped_value_is_rejected_wherever_it_appears() -> None:
     _rejects(_recipe(features=[{"name": "value", "options": {"url": f"https://host/data?key={TOKEN_LIKE}"}}]), message)
     _rejects(_recipe(compliance=_compliance(_source(attribution=TOKEN_LIKE))), message)
     _rejects(_recipe(compliance=_compliance(_source(modifications=[TOKEN_LIKE]))), message)
+    _rejects(_recipe(compliance=_compliance(_source(title=TOKEN_LIKE))), message)
+    dates = dict(SOURCE["reference_dates"], pattern=TOKEN_LIKE)
+    _rejects(_recipe(compliance=_compliance(_source(reference_dates=dates))), message)
     _rejects(_recipe(compliance=_compliance(SOURCE, notes=f"see {TOKEN_LIKE}")), message)
     _rejects(_recipe(links=[_link({"BundeswahlleiterinReader": TOKEN_LIKE})]), message)
     _rejects(
@@ -311,6 +320,7 @@ def test_error_messages_never_echo_the_rejected_value(monkeypatch: pytest.Monkey
         (_recipe(features=[{"name": "value", "options": {"DestatisReader": TOKEN_LIKE}}]), "API token"),
         (_recipe(features=[{"name": "value", "options": {TOKEN_LIKE: "x"}}]), "API token"),
         (_recipe(features=[{"name": TOKEN_LIKE, "bogus": 1}]), "API token"),
+        (_recipe(compliance=_compliance(SOURCE, **{TOKEN_LIKE: 1})), "compliance.<hidden>: Extra inputs"),
         (_recipe(features=[{"name": "value", "in_features": TOKEN_LIKE}]), "in_features"),
         (_recipe(compliance=_compliance(_source(dataset_uri=TOKEN_LIKE))), "URI with a scheme"),
         (_recipe(compliance=_compliance(_source(credential_env=[TOKEN_LIKE]))), "env-var names only"),
