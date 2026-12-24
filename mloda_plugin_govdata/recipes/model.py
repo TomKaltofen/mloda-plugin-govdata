@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -59,11 +60,31 @@ class LinkSpec(BaseModel):
     right: JoinSide
 
 
+class ReferenceDates(BaseModel):
+    """The dates (Stichtage) a source's values describe; ``pattern`` says in words which dates a range holds."""
+
+    model_config = _forbid_extra()
+
+    first: date
+    last: date
+    pattern: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _range_is_ordered_and_described(self) -> ReferenceDates:
+        if self.last < self.first:
+            raise ValueError("last is before first")
+        if self.last != self.first and self.pattern is None:
+            raise ValueError("a range needs a pattern, e.g. 'every 31 December'")
+        return self
+
+
 class SourceCompliance(BaseModel):
     """Provenance and license of one data source a recipe reads."""
 
     model_config = _forbid_extra()
 
+    title: str = Field(min_length=1)
+    reference_dates: ReferenceDates
     license: str = Field(min_length=1)
     attribution: str = Field(min_length=1)
     dataset_uri: str
@@ -98,10 +119,11 @@ class SourceCompliance(BaseModel):
 
 
 class Compliance(BaseModel):
-    """The compliance block: one entry per source, plus free-text notes (census breaks, caveats)."""
+    """The recipe metadata standard (docs/recipe-metadata.md): one entry per source, plus free-text notes."""
 
     model_config = _forbid_extra()
 
+    metadata_version: Literal[1]
     sources: list[SourceCompliance] = Field(min_length=1)
     notes: str | None = None
 
